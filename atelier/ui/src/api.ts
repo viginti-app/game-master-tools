@@ -48,11 +48,19 @@ export interface LoreEntry extends Versioned {
   pawnId: string | null;
 }
 
+/** In a campaign, shared by the campaigns of its game, or in neither yet. */
+export type MediaShelf = 'campaign' | 'common' | 'unsorted';
+
+/** The library of a campaign, or the common one of a game. */
+export type MediaLibrary = { campaignId: string } | { game: string };
+
 export type MediaKind = 'image' | 'musique' | 'fond' | 'effet';
 
 export interface Media extends Versioned {
   kind: MediaKind;
   tags: string[];
+  /** The game systems whose common library holds it. */
+  games: string[];
   /** Null when the file is no longer in the library. */
   path: string | null;
   size: number;
@@ -222,15 +230,22 @@ export const fileAddress = (id: string) => `/api/media/${id}/file`;
 export const thumbnailAddress = (id: string) => `/api/media/${id}/thumbnail`;
 
 export const library = {
-  search: (query: string, kind: MediaKind | null, skip: number) =>
+  /** What the campaign can take from: its own library, the common one of its game, and the unsorted files. */
+  search: (campaignId: string, query: string, kind: MediaKind | null, skip: number, shelf?: MediaShelf) =>
     send<{ total: number; items: Media[] }>(
       'GET',
-      `/api/media?${new URLSearchParams({ search: query, type: kind ?? '', skip: String(skip) })}`,
+      `/api/media?${new URLSearchParams({ campaign: campaignId, search: query, type: kind ?? '', skip: String(skip), shelf: shelf ?? '' })}`,
     ),
+  /** Without a library to leave, it is a copy: the same file is then in both. */
+  transfer: (ids: string[], to: MediaLibrary, from?: MediaLibrary) =>
+    send<{ medias: Media[]; kept: string[] }>('POST', '/api/media/transfers', { ids, to, from }),
+  shareUnsorted: (game: string, query: string, kind: MediaKind | null) =>
+    send('PUT', `/api/media/unsorted/${game}?${new URLSearchParams({ search: query, type: kind ?? '' })}`),
   status: () => send<LibraryStatus>('GET', '/api/media/status'),
   readFolder: () => send('PUT', '/api/media/scan'),
-  upload: (file: File, kind: MediaKind) =>
-    send<Media>('PUT', `/api/media/files/${encodeURIComponent(file.name)}?type=${kind}`, file),
+  /** With a game, it goes to its common library. */
+  upload: (file: File, kind: MediaKind, game?: string) =>
+    send<Media>('PUT', `/api/media/files/${encodeURIComponent(file.name)}?${new URLSearchParams({ type: kind, ...(game && { game }) })}`, file),
 };
 
 /** A campaign file received by the server, which waits for a decision. */

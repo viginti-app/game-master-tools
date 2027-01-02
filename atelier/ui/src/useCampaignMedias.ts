@@ -4,6 +4,7 @@ import { useStore, type Entry } from './documentStore';
 import { medias } from './stores';
 
 export interface CampaignMedias {
+  campaignId: string;
   loading: 'waiting' | 'ready' | 'failed';
   entries: Entry<Media>[];
   has: (id: string) => boolean;
@@ -12,7 +13,7 @@ export interface CampaignMedias {
   refresh: () => Promise<void>;
 }
 
-/** The images and sounds that the campaign takes from the library. */
+/** The library of the campaign: its own images and sounds, and those taken from the common one. */
 export function useCampaignMedias(campaignId: string): CampaignMedias {
   const { entries } = useStore(medias);
   const [ids, setIds] = useState<string[]>([]);
@@ -37,6 +38,7 @@ export function useCampaignMedias(campaignId: string): CampaignMedias {
 
   const taken = new Set(ids);
   return {
+    campaignId,
     loading,
     entries: entries.filter((entry) => taken.has(entry.document.id)),
     has: (id) => taken.has(id),

@@ -5,6 +5,7 @@ import { assistant, fieldsOf, seriesOf, type Change } from './assistant';
 import { refreshAll } from './stores';
 import { sceneAddress } from './scenario';
 import type { CampaignContent } from './useCampaignContent';
+import { OTHER_GAME, useSystems } from './useSystems';
 import type { useReading } from './useTeams';
 import { locale, t } from './i18n';
 
@@ -26,7 +27,9 @@ export function AssistantChanges({ campaignId, root, content, reading: { value: 
     ...[lore, scenes, ambiances, maps].flatMap((kind) => kind.documents as { id: string; name: string }[]),
     ...medias.entries.map((entry) => entry.document),
   ];
-  const nameOf = (id: string) => named.find((one) => one.id === id)?.name ?? '?';
+  const { systems, nameOf: gameNameOf } = useSystems();
+  const nameOf = (id: string) =>
+    named.find((one) => one.id === id)?.name ?? (id === OTHER_GAME || systems.some((system) => system.id === id) ? gameNameOf(id) : '?');
 
   /** One after the other, the latest first: an older text only comes back once the newer one is gone. */
   const undo = async (list: Change[]) => {
@@ -59,7 +62,7 @@ export function AssistantChanges({ campaignId, root, content, reading: { value: 
     if (kind === 'ambiance') return ambiances.documents.some((one) => one.id === documentId) && `${root}/ambiances?ambiance=${documentId}`;
     if (kind === 'map') return maps.documents.some((one) => one.id === documentId) && `${root}/maps?map=${documentId}`;
     if (kind === 'item') return `${root}/maps`;
-    if (kind === 'media') return `${root}/media`;
+    if (kind.startsWith('media')) return `${root}/media`;
     const scene = scenes.documents.find((one) => one.id === documentId);
     return scene && sceneAddress(root, scene);
   };
@@ -89,7 +92,7 @@ export function AssistantChanges({ campaignId, root, content, reading: { value: 
                   <summary>
                     <strong>{change.name}</strong>{' '}
                     <span className="quiet">
-                      {change.undoneAt ? t`annulé` : change.created ? (change.kind === 'media' ? t`ajouté à la campagne` : t`nouveau`) : fieldsOf(change, nameOf).map((one) => one.label).join(', ')}
+                      {change.undoneAt ? t`annulé` : change.kind === 'media-left' ? t`parti dans une autre bibliothèque` : change.created ? (change.kind === 'media' ? t`ajouté à la campagne` : t`nouveau`) : fieldsOf(change, nameOf).map((one) => one.label).join(', ')}
                     </span>
                   </summary>
                   {problems[change.id] && <p role="alert">{problems[change.id]}</p>}

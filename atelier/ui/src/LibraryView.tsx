@@ -1,23 +1,30 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { library, type LibraryStatus, type Media, type MediaKind } from './api';
+import { library, type LibraryStatus, type Media, type MediaKind, type MediaShelf } from './api';
 import { useStore } from './documentStore';
 import { useAttempt } from './feedback';
 import { KindFilter } from './KindFilter';
 import { MediaSheet } from './MediaSheet';
 import { MediaTable } from './MediaTable';
+import { CheckedMedias, MediaPlace } from './MediaTransfer';
 import { medias } from './stores';
 import { UploadZone } from './UploadZone';
 import type { CampaignMedias } from './useCampaignMedias';
+import { useSystems } from './useSystems';
 import { locale, plural, t } from './i18n';
 
 const TYPING_DELAY = 250;
 const STATUS_DELAY = 1500;
 
-export function LibraryView({ campaign }: { campaign: CampaignMedias }) {
+/** The common library of a game, and the files that no library holds yet. */
+export function LibraryView({ campaign, game }: { campaign: CampaignMedias; game: string }) {
+  const { nameOf } = useSystems();
+  const [shelf, setShelf] = useState<MediaShelf>('common');
   const { entries } = useStore(medias);
   const [query, setQuery] = useState('');
   const [kind, setKind] = useState<MediaKind | null>(null);
   const [found, setFound] = useState<{ total: number; ids: string[] } | null>(null);
+  const [checked, setChecked] = useState<ReadonlySet<string>>(new Set());
+  const [report, setReport] = useState('');
   const [openedId, setOpenedId] = useState<string | null>(null);
   const [searchFailed, attemptSearch] = useAttempt();
   const [failed, attempt] = useAttempt();
@@ -27,14 +34,14 @@ export function LibraryView({ campaign }: { campaign: CampaignMedias }) {
     (kept: string[] = []) =>
       attemptSearch(async () => {
         const turn = ++latest.current;
-        const page = await library.search(query, kind, kept.length);
+        const page = await library.search(campaign.campaignId, query, kind, kept.length, shelf);
         // A slow answer must not replace the one of a later search.
         if (turn !== latest.current) return;
         medias.absorb(page.items);
         setFound({ total: page.total, ids: [...new Set([...kept, ...page.items.map((media) => media.id)])] });
       }),
     // attemptSearch only sets a state.
-    [query, kind],
+    [campaign.campaignId, query, kind, shelf],
   );
 
   useEffect(() => {
@@ -47,14 +54,36 @@ export function LibraryView({ campaign }: { campaign: CampaignMedias }) {
     void campaign.refresh();
   });
   const byId = new Map(entries.map((entry) => [entry.document.id, entry]));
-  const shown = (found?.ids ?? []).flatMap((id) => byId.get(id)?.document ?? []);
+  const listed = (found?.ids ?? []).flatMap((id) => byId.get(id)?.document ?? []);
+  // What was just moved leaves the list at once.
+  const shown = listed.filter((media) => (shelf === 'common' ? media.games.includes(game) : media.games.length === 0 && !campaign.has(media.id)));
+  const total = (found?.total ?? 0) - (listed.length - shown.length);
+  const checkedMedias = shown.filter((media) => checked.has(media.id));
+  const transfer = {
+    from: shelf === 'common' ? { game } : null,
+    campaign,
+    game,
+    onDone: (done: string) => {
+      setReport(done);
+      setChecked(new Set());
+      search();
+    },
+  };
+  const change = (next: MediaShelf) => {
+    if (next === shelf) return;
+    setShelf(next);
+    setFound(null);
+    setOpenedId(null);
+    setChecked(new Set());
+    setReport('');
+  };
   const opened = openedId ? byId.get(openedId) : undefined;
 
   return (
     <main className="columns">
       <section className="wide" aria-label={t`Bibliothèque commune`}>
         <div className="row spread">
-          <h1>{t`Bibliothèque commune`}</h1>
+          <h1>{t`Bibliothèque commune de ${nameOf(game)}`}</h1>
           <div className="row">
             <LibraryStatusLine status={status} />
             <button onClick={() => attempt(readFolder)} disabled={status?.state === 'reading'}>
@@ -63,7 +92,20 @@ export function LibraryView({ campaign }: { campaign: CampaignMedias }) {
           </div>
         </div>
         {failed && <p role="alert">{t`Le serveur ne répond pas. Réessaie.`}</p>}
-        <UploadZone onStored={() => search()} />
+        <div className="toolbar" role="group" aria-label={t`Rangement`}>
+          <button aria-pressed={shelf === 'common'} onClick={() => change('common')}>
+            {t`En commun`}
+          </button>
+          <button aria-pressed={shelf === 'unsorted'} onClick={() => change('unsorted')}>
+            {t`À ranger`}
+          </button>
+        </div>
+        <p className="quiet">
+          {shelf === 'common'
+            ? t`Ce que toutes les campagnes de ce jeu peuvent reprendre. Le reste va dans « Images et sons » de chaque campagne.`
+            : t`Les fichiers du dossier qui ne sont ni en commun, ni dans une campagne, quel que soit le jeu.`}
+        </p>
+        {shelf === 'common' && <UploadZone game={game} onStored={() => search()} />}
         <input
           type="search"
           value={query}
@@ -79,14 +121,31 @@ export function LibraryView({ campaign }: { campaign: CampaignMedias }) {
         )}
         {found && (
           <p role="status" className="quiet">
-            {found.total === 0 ? t`Rien trouvé` : plural(found.total, t`${found.total.toLocaleString(locale)} fichier`, t`${found.total.toLocaleString(locale)} fichiers`)}
+            {total === 0 ? t`Rien trouvé` : plural(total, t`${total.toLocaleString(locale)} fichier`, t`${total.toLocaleString(locale)} fichiers`)}
           </p>
+        )}
+        {report && <p role="status">{report}</p>}
+        {checkedMedias.length > 0 && <CheckedMedias key={shelf} medias={checkedMedias} {...transfer} onClear={() => setChecked(new Set())} />}
+        {shelf === 'unsorted' && total > shown.length && (
+          <button
+            className="start"
+            onClick={() =>
+              attempt(async () => {
+                await library.shareUnsorted(game, query, kind);
+                search();
+              })
+            }
+          >
+            {t`Mettre ces ${total.toLocaleString(locale)} fichiers en commun`}
+          </button>
         )}
         {shown.length > 0 && (
           <MediaTable
             medias={shown}
             openedId={openedId}
             onOpen={setOpenedId}
+            checked={checked}
+            onCheck={setChecked}
             lastColumn={{
               title: t`Campagne`,
               cell: (media: Media) =>
@@ -100,14 +159,16 @@ export function LibraryView({ campaign }: { campaign: CampaignMedias }) {
             }}
           />
         )}
-        {found && found.ids.length < found.total && (
-          <button className="start" onClick={() => search(found.ids)}>
+        {shown.length < total && (
+          <button className="start" onClick={() => search(shown.map((media) => media.id))}>
             {t`Afficher la suite`}
           </button>
         )}
       </section>
       {opened && (
-        <MediaSheet key={`${opened.document.id}:${opened.epoch}`} entry={opened} onClose={() => setOpenedId(null)} />
+        <MediaSheet key={`${opened.document.id}:${opened.epoch}`} entry={opened} onClose={() => setOpenedId(null)}>
+          <MediaPlace key={opened.document.id} media={opened.document} {...transfer} />
+        </MediaSheet>
       )}
     </main>
   );

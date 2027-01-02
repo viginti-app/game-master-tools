@@ -17,7 +17,10 @@ public static class Instructions
         - To mention a lore entry in a text, link it: [@Name](fiche:ID), with its exact id. Never invent an id.
         - Secrets are for the game master. Never move one into a field that the players see: "knownToPlayers" of a session
           is what the players know, and a lore entry with knownToPlayers=true shows its name to them.
-        - Images and sounds live in a library shared by all the campaigns. Their ids are the start of a long fingerprint: copy them as they are.
+        - Each campaign has its own library of images and sounds, and each game system has a common one that its campaigns share.
+          What you add goes to the campaign. move_media and copy_media take files from a library to another, and break nothing that uses them. Only what other
+          campaigns will use again goes to a common library, such as a generic place, never the characters of a campaign.
+        - The ids of images and sounds are the start of a long fingerprint: copy them as they are.
           Use view_images before naming an image or choosing it from its looks. You cannot listen to a sound: go by its name, keywords and folder.
         - A file never goes inside a call. Give a public https link to add_media_from_link, or open an upload link: send the file there
           yourself if you can run commands that reach it, or else give the link to the person, who picks the files on the page that it opens.

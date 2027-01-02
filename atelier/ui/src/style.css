@@ -1219,11 +1219,16 @@ button:disabled {
   overflow-wrap: anywhere;
 }
 
-.medias td:nth-child(2) {
+.medias th,
+.medias td:nth-child(3) {
+  overflow-wrap: normal;
+}
+
+.medias td:nth-child(3) {
   white-space: nowrap;
 }
 
-.medias td:first-child {
+.medias td:nth-child(2) {
   padding: 0;
   width: 45%;
 }
@@ -1936,4 +1941,33 @@ select.add {
 .game-books td:last-child .row {
   flex-wrap: nowrap;
   justify-content: flex-end;
+}
+
+.media-place,
+.media-transfer {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.checked-medias {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  padding: 8px 12px;
+  border-radius: 6px;
+  background: var(--soft);
+}
+
+.checked-medias .media-transfer,
+.checked-medias .media-transfer label {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.medias .check {
+  width: 1%;
+  padding-right: 0;
 }

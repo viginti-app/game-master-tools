@@ -24,8 +24,8 @@ export interface Change {
   id: string;
   at: string;
   by: string;
-  /** A media is either changed in the library, or taken from there into the campaign, which counts as created. */
-  kind: 'campaign' | 'lore' | 'session' | 'scene' | 'ambiance' | 'map' | 'item' | 'media';
+  /** A media is either changed in the library, or taken from there into the campaign, which counts as created, or gone to another library. */
+  kind: 'campaign' | 'lore' | 'session' | 'scene' | 'ambiance' | 'map' | 'item' | 'media' | 'media-left';
   documentId: string;
   name: string;
   created: boolean;
@@ -73,6 +73,7 @@ const FIELDS: [string, string][] = [
   ['nextIds', t`De là, les joueurs peuvent aller à`],
   ['kind', t`Type`],
   ['tags', t`Mots-clés`],
+  ['games', t`Bibliothèque commune`],
   ['coverId', t`Couverture`],
   ['imageIds', t`Images`],
   ['pawnId', t`Pion sur les cartes`],
@@ -117,7 +118,7 @@ const WORDS: Record<string, string> = {
 const mentions = new RegExp(MENTION, 'g');
 
 /** The fields that hold the ids of other documents, or of images and sounds. */
-const LINKS = ['loreIds', 'nextIds', 'coverId', 'imageIds', 'pawnId', 'imageId', 'mapId', 'ambianceId', 'effectIds'];
+const LINKS = ['loreIds', 'nextIds', 'coverId', 'imageIds', 'pawnId', 'imageId', 'mapId', 'ambianceId', 'effectIds', 'games'];
 
 function textOf(field: string, value: Value | undefined, nameOf: (id: string) => string): string {
   if (value == null) return '';

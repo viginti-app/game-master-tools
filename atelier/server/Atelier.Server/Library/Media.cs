@@ -32,6 +32,12 @@ public sealed class Media : VersionedDocument
 
     public List<string> Tags { get; init; } = [];
 
+    /// <summary>
+    /// The game systems whose common library holds it. Without any, it belongs to the campaigns that took it,
+    /// or waits to be sorted when there is none. Nothing here changes its id: what uses it never notices a move.
+    /// </summary>
+    public List<string> Games { get; init; } = [];
+
     /// <summary>Where the file is, from the root of the library. Null when it is no longer there.</summary>
     public string? Path { get; init; }
 

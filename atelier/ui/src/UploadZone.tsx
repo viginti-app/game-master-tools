@@ -10,16 +10,18 @@ const ACCEPTED = `${IMAGES},.wav,.mp3,.flac,.ogg,.opus,.m4a,.aac`;
 interface Props {
   onStored: (media: Media) => Promise<void> | void;
   imagesOnly?: boolean;
+  /** The game whose common library takes them, or none when they are for a campaign. */
+  game?: string;
 }
 
-export function UploadZone({ onStored, imagesOnly = false }: Props) {
+export function UploadZone({ onStored, imagesOnly = false, game }: Props) {
   const picker = useRef<HTMLInputElement>(null);
   const [soundKind, setSoundKind] = useState<MediaKind>('musique');
   const [over, setOver] = useState(false);
 
   const send = (list: FileList | null) => {
     const files = [...(list ?? [])].filter((file) => !imagesOnly || IMAGES.split(',').some((end) => file.name.toLowerCase().endsWith(end)));
-    if (files.length) upload(files, async (file) => onStored(await library.upload(file, soundKind)));
+    if (files.length) upload(files, async (file) => onStored(await library.upload(file, soundKind, game)));
   };
   const drop = (event: DragEvent) => {
     event.preventDefault();

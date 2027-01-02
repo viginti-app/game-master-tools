@@ -14,7 +14,7 @@ interface Props {
   medias: CampaignMedias;
 }
 
-/** The pictures of an entry, taken from the common library or sent there. */
+/** The pictures of an entry, taken from the libraries or sent there. */
 export function EntryImages({ entry, store, medias }: Props) {
   const [choosing, setChoosing] = useState(false);
   const [failed, attempt] = useAttempt();
@@ -83,6 +83,7 @@ export function EntryImages({ entry, store, medias }: Props) {
         <div className="image-choice">
           <UploadZone imagesOnly onStored={add} />
           <LibraryImages
+            campaignId={medias.campaignId}
             chosen={entry.imageIds}
             onToggle={(media, on) => void attempt(async () => (on ? remove(media.id) : await add(media)))}
           />
@@ -100,7 +101,7 @@ interface ChoiceProps {
   onChoose: (id: string | null) => void;
 }
 
-/** One picture, taken from the common library or sent there. Once chosen, it belongs to the campaign. */
+/** One picture, taken from the libraries or sent there. Once chosen, it belongs to the campaign. */
 export function ImageChoice({ medias, chosenId, onChoose }: ChoiceProps) {
   const [failed, attempt] = useAttempt();
   const choose = async (media: Media) => {
@@ -111,6 +112,7 @@ export function ImageChoice({ medias, chosenId, onChoose }: ChoiceProps) {
     <div className="image-choice">
       <UploadZone imagesOnly onStored={choose} />
       <LibraryImages
+        campaignId={medias.campaignId}
         chosen={chosenId ? [chosenId] : []}
         onToggle={(media, on) => void attempt(async () => (on ? onChoose(null) : await choose(media)))}
       />
@@ -120,11 +122,12 @@ export function ImageChoice({ medias, chosenId, onChoose }: ChoiceProps) {
 }
 
 interface LibraryProps {
+  campaignId: string;
   chosen: string[];
   onToggle: (media: Media, on: boolean) => void;
 }
 
-function LibraryImages({ chosen, onToggle }: LibraryProps) {
+function LibraryImages({ campaignId, chosen, onToggle }: LibraryProps) {
   const [query, setQuery] = useState('');
   const [found, setFound] = useState<{ total: number; items: Media[] } | null>(null);
   const [failed, attempt] = useAttempt();
@@ -133,7 +136,7 @@ function LibraryImages({ chosen, onToggle }: LibraryProps) {
   const search = (kept: Media[]) =>
     attempt(async () => {
       const turn = ++latest.current;
-      const page = await library.search(query, 'image', kept.length);
+      const page = await library.search(campaignId, query, 'image', kept.length);
       // A slow answer must not replace the one of a later search.
       if (turn === latest.current) setFound({ total: page.total, items: [...kept, ...page.items] });
     });

@@ -16,6 +16,7 @@ WebApplicationBuilder builder = WebApplication.CreateBuilder(args);
 builder.Services.AddSingleton<AtelierDatabase>();
 builder.Services.AddSingleton<MediaCatalog>();
 builder.Services.AddSingleton<LibraryFolder>();
+builder.Services.AddSingleton<MediaTransfers>();
 builder.Services.AddSingleton<MediaIntake>();
 builder.Services.AddSingleton(_ => MediaDownloader.PublicOnly());
 builder.Services.AddSingleton<MediaDownloader>();

@@ -50,7 +50,7 @@ public static class UploadPage
             return ConsentPage.Page(
                 http, null, StatusCodes.Status200OK, $"""
                 <h1>{ConsentPage.Encode(Texts.Say($"Envoyer des images et des sons"))}</h1>
-                <p>{ConsentPage.Encode(Texts.Say($"Ils iront dans la bibliothèque de ton atelier et dans la campagne. Reviens ensuite le dire à l’IA."))}</p>
+                <p>{ConsentPage.Encode(Texts.Say($"Ils iront dans la bibliothèque de la campagne. Reviens ensuite le dire à l’IA."))}</p>
                 <label>{ConsentPage.Encode(Texts.Say($"Choisir les fichiers"))}
                 <input type="file" multiple accept="image/*,audio/*"></label>
                 <ul aria-live="polite"></ul>

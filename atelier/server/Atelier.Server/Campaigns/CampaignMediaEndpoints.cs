@@ -4,7 +4,7 @@ using MongoDB.Driver;
 
 namespace Atelier.Server.Campaigns;
 
-/// <summary>The images and sounds that a campaign takes from the library.</summary>
+/// <summary>The library of a campaign: its own images and sounds, and those it takes from the common library of its game.</summary>
 public static class CampaignMediaEndpoints
 {
     public static void MapCampaignMedias(this IEndpointRouteBuilder routes)

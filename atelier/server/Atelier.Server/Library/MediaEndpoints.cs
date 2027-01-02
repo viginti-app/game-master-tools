@@ -1,6 +1,8 @@
+using Atelier.Server.Campaigns;
 using Atelier.Server.Data;
 using Microsoft.AspNetCore.Mvc;
 using MongoDB.Driver;
+using Viginti.Rules;
 
 namespace Atelier.Server.Library;
 
@@ -9,13 +11,31 @@ public sealed record MediaChanges(int Version, string Name, MediaKind Kind, List
 public static class MediaEndpoints
 {
     private const int MaxTags = 50;
+    private const int MaxTransferred = 1000;
 
     public static void MapMedias(this IEndpointRouteBuilder routes)
     {
         RouteGroupBuilder group = routes.MapGroup("/api/media");
 
-        group.MapGet("/", (string? search, string? type, int? skip, MediaCatalog catalog, CancellationToken cancellation) =>
-            catalog.SearchAsync(search, ParseKind(type), Math.Max(0, skip ?? 0), cancellation));
+        // With a campaign, what belongs to the others stays out.
+        group.MapGet("/", async (
+            string? search, string? type, int? skip, string? campaign, string? shelf,
+            MediaCatalog catalog, AtelierDatabase database, CancellationToken cancellation) =>
+        {
+            Campaign? reader = campaign is null ? null : await database.Campaigns.FindAsync(campaign, cancellation);
+            return campaign is not null && reader is null
+                ? Results.NotFound()
+                : Results.Ok(await catalog.SearchAsync(
+                    search, ParseKind(type), Math.Max(0, skip ?? 0), cancellation, reader, ParseShelf(shelf)));
+        });
+
+        group.MapPut("/unsorted/{game}", async (string game, string? search, string? type, MediaCatalog catalog, CancellationToken cancellation) =>
+        {
+            if (!PackFile.IsIdentifier(game))
+                return Results.BadRequest(Texts.Say($"Ce jeu n’existe pas."));
+            await catalog.ShareUnsortedAsync(search, ParseKind(type), game, cancellation);
+            return Results.NoContent();
+        });
 
         group.MapGet("/status", (LibraryReader reader) => reader.Status);
 
@@ -23,6 +43,20 @@ public static class MediaEndpoints
         {
             reader.RequestReading();
             return Results.Accepted();
+        });
+
+        group.MapPost("/transfers", async (MediaTransfer input, MediaTransfers transfers, AtelierDatabase database, CancellationToken cancellation) =>
+        {
+            if (input.Ids.Count > MaxTransferred)
+                return Results.BadRequest(Texts.Say($"Trop de fichiers à la fois."));
+            foreach (MediaLibrary library in new[] { input.To, input.From }.OfType<MediaLibrary>())
+            {
+                if (!library.IsOne || (library.Game is { } game && !PackFile.IsIdentifier(game)))
+                    return Results.BadRequest(Texts.Say($"Ce jeu n’existe pas."));
+                if (library.CampaignId is { } campaign && !await database.Campaigns.ExistsAsync(campaign, cancellation))
+                    return Results.NotFound();
+            }
+            return Results.Ok(await transfers.RunAsync(input, cancellation));
         });
 
         // The file is the whole body: a form would be copied to a temporary folder first.
@@ -69,16 +103,23 @@ public static class MediaEndpoints
         TextRules.Check(name)
         ?? (tags.Length > MaxTags || tags.Any(tag => tag.Length > TextRules.NameLength) ? Texts.Say($"Trop de mots-clés.") : null);
 
+    /// <param name="game">Puts it in the common library of this game. Left out, a campaign is about to take it.</param>
     private static async Task<IResult> ReceiveAsync(
-        string fileName, string? type, HttpRequest request, MediaIntake intake, CancellationToken cancellation)
+        string fileName, string? type, string? game, HttpRequest request, MediaIntake intake, MediaCatalog catalog, CancellationToken cancellation)
     {
+        if (game is not null && !PackFile.IsIdentifier(game))
+            return Results.BadRequest(Texts.Say($"Ce jeu n’existe pas."));
         string name = FileConventions.CleanFileName(fileName);
         bool image = FileConventions.IsImage(name);
         if (!image && !FileConventions.IsSound(name))
             return Results.BadRequest(Texts.Say($"Ce format n’est pas pris en charge."));
         MediaKind kind = image ? MediaKind.Image : ParseKind(type) is { } chosen and not MediaKind.Image ? chosen : MediaKind.Music;
         (Media? media, IResult? refusal) = await intake.ReceiveAsync(request.Body, name, kind, cancellation);
-        return refusal ?? Results.Ok(media);
+        if (media is null)
+            return refusal!;
+        if (game is not null)
+            await catalog.ShareAsync([media.Id], game, cancellation);
+        return Results.Ok(await catalog.FindAsync(media.Id, cancellation));
     }
 
     /// <summary>The address contains the hash of the content, so what it returns never changes.</summary>
@@ -90,6 +131,14 @@ public static class MediaEndpoints
         http.Response.Headers.XContentTypeOptions = "nosniff";
         return Results.File(path, contentType, enableRangeProcessing: true);
     }
+
+    private static MediaShelf? ParseShelf(string? shelf) => shelf switch
+    {
+        "campaign" => MediaShelf.Campaign,
+        "common" => MediaShelf.Common,
+        "unsorted" => MediaShelf.Unsorted,
+        _ => null,
+    };
 
     private static MediaKind? ParseKind(string? type) => type switch
     {

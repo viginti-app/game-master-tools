@@ -67,7 +67,7 @@ export function CampaignPage({ id, section }: { id: string; section: string }) {
       <AmbianceView root={root} store={ambiances.store} medias={medias} scenes={scenes.documents} />
     ),
     maps: () => <MapView campaignId={id} root={root} content={content} />,
-    library: () => <LibraryView campaign={medias} />,
+    library: () => campaign && <LibraryView key={campaign.document.game} campaign={medias} game={campaign.document.game} />,
     session: () => <SessionView root={root} content={content} />,
     games: () => <GamesView id={id} root={root} content={content} />,
     assistant: () => <AssistantChanges campaignId={id} root={root} content={content} reading={changes} />,
