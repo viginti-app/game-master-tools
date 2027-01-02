@@ -329,13 +329,13 @@ public sealed class AssistantTests(AtelierFixture atelier) : IAsyncLifetime
         IList<McpClientTool> tools = await assistant.ListToolsAsync(cancellationToken: Cancellation);
         Assert.Equal(
             [
-                "add_media_from_link", "add_media_to_campaign", "create_ambiance", "create_lore_entry", "create_map", "create_map_item", "create_scene",
-                "create_session", "list_campaigns", "open_upload_link", "read_campaign", "read_documents", "read_game_system",
+                "add_media_from_link", "add_media_to_campaign", "copy_media", "create_ambiance", "create_lore_entry", "create_map", "create_map_item", "create_scene",
+                "create_session", "list_campaigns", "move_media", "open_upload_link", "read_campaign", "read_documents", "read_game_system",
                 "read_play_journal", "read_upload_link", "replace_media", "search_campaign", "search_media", "update_ambiance", "update_campaign",
                 "update_lore_entry", "update_map", "update_map_item", "update_media", "update_scene", "update_session", "view_images",
             ],
             tools.Select(tool => tool.Name).Order(StringComparer.Ordinal));
-        Assert.All(tools, tool => Assert.Equal(!Regex.IsMatch(tool.Name, "^(create|update|add|replace|open)_"), tool.ProtocolTool.Annotations?.ReadOnlyHint ?? false));
+        Assert.All(tools, tool => Assert.Equal(!Regex.IsMatch(tool.Name, "^(create|update|add|replace|open|move|copy)_"), tool.ProtocolTool.Annotations?.ReadOnlyHint ?? false));
     }
 
     [Fact]
@@ -393,6 +393,48 @@ public sealed class AssistantTests(AtelierFixture atelier) : IAsyncLifetime
         foreach (string kind in new[] { "media", "lore", "maps", "map-items", "scenes" })
             Assert.Empty(await ListAsync(campaign, kind));
         Assert.Contains(id, await CallAsync(assistant, "search_media", ("words", "cure v1.2")));
+    }
+
+    [Fact]
+    public async Task An_assistant_moves_a_picture_between_the_libraries()
+    {
+        string campaign = await NewCampaignAsync();
+        atelier.Internet.Files["/acuda.png"] = Picture(41, 31);
+        await using McpClient assistant = await ConnectAsync();
+        string id = ShortId(await CallAsync(
+            assistant, "add_media_from_link", ("campaignId", campaign), ("link", "https://files.example.org/acuda.png"), ("name", "Acuda")));
+        string entry = Id(await CallAsync(
+            assistant, "create_lore_entry", ("campaignId", campaign), ("type", "lieu"), ("name", "L’Acuda"), ("imageIds", new[] { id })));
+        Task<string> FindAsync(string shelf) =>
+            CallAsync(assistant, "search_media", ("words", "acuda"), ("campaignId", campaign), ("shelf", shelf));
+        Assert.Contains(id, await FindAsync("campaign"));
+        Assert.Equal("Nothing found.", await FindAsync("common"));
+
+        await CallAsync(assistant, "copy_media", ("campaignId", campaign), ("mediaIds", new[] { id }), ("to", "common"));
+        Assert.Contains(id, await FindAsync("common"));
+        Assert.Contains(id, await FindAsync("campaign"));
+        await CallAsync(
+            assistant, "move_media", ("campaignId", campaign), ("mediaIds", new[] { id }), ("from", "common"), ("to", "campaign"));
+        Assert.Equal("Nothing found.", await FindAsync("common"));
+        Assert.Contains(id, await FindAsync("campaign"));
+        await CallAsync(assistant, "move_media", fails: true, ("campaignId", campaign), ("mediaIds", new[] { id }), ("from", "campaign"), ("to", "common:inconnu"));
+
+        // The entry uses it, so it cannot leave.
+        string other = await NewCampaignAsync();
+        Assert.Contains("still in", await CallAsync(
+            assistant, "move_media", ("campaignId", campaign), ("mediaIds", new[] { id }), ("from", "campaign"), ("to", $"campaign:{other}")));
+        Assert.Contains(id, await FindAsync("campaign"));
+        Assert.Single(await ListAsync(other, "media"));
+
+        // Nothing uses it there.
+        await CallAsync(assistant, "move_media", ("campaignId", other), ("mediaIds", new[] { id }), ("from", "campaign"), ("to", "common"));
+        Assert.Empty(await ListAsync(other, "media"));
+        Assert.Contains(id, await FindAsync("common"));
+        foreach (JsonNode? change in (await ListAsync(other, "assistant-changes")).Take(2))
+            Assert.Equal(HttpStatusCode.NoContent, await UndoAsync(other, change!));
+        Assert.Single(await ListAsync(other, "media"));
+        Assert.Equal("Nothing found.", await FindAsync("common"));
+        Assert.Contains($"imageIds=\"{id}\"", await CallAsync(assistant, "read_documents", ("campaignId", campaign), ("ids", new[] { entry })));
     }
 
     [Fact]

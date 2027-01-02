@@ -26,8 +26,11 @@ public sealed class AssistantHistory(AtelierDatabase database, MediaCatalog cata
     public const string MapKind = "map";
     public const string MapItemKind = "item";
 
-    /// <summary>A new one was taken into the campaign. The library belongs to all of them, and never loses a file here.</summary>
+    /// <summary>Undoing one that was taken into the campaign takes it out again, and never loses a file.</summary>
     public const string MediaKind = "media";
+
+    /// <summary>An image or a sound that left the campaign, for another library.</summary>
+    public const string MediaLeftKind = "media-left";
 
     private const int Shown = 200;
 
@@ -85,6 +88,16 @@ public sealed class AssistantHistory(AtelierDatabase database, MediaCatalog cata
             campaignId, Builders<Campaign>.Update.AddToSet(one => one.MediaIds, media.Id), cancellation);
     }
 
+    /// <summary>Takes an image or a sound out of the library of a campaign.</summary>
+    public async Task LeaveMediaAsync(string campaignId, Media media, string by, CancellationToken cancellation)
+    {
+        await database.AssistantChanges.InsertOneAsync(
+            new AssistantChange(NewId(), campaignId, DateTime.UtcNow, by, MediaLeftKind, media.Id, media.Name, false, [], []),
+            cancellationToken: cancellation);
+        await database.Campaigns.PatchAsync(
+            campaignId, Builders<Campaign>.Update.Pull(one => one.MediaIds, media.Id), cancellation);
+    }
+
     /// <summary>The latest first.</summary>
     public Task<List<AssistantChange>> ListAsync(string campaignId, CancellationToken cancellation) => database.AssistantChanges
         .Find(change => change.CampaignId == campaignId)
@@ -108,7 +121,8 @@ public sealed class AssistantHistory(AtelierDatabase database, MediaCatalog cata
             AmbianceKind => await UndoAsync<Ambiances.Ambiance>(change, cancellation),
             MapKind => await UndoAsync<Maps.GameMap>(change, cancellation),
             MapItemKind => await UndoAsync<Maps.MapItem>(change, cancellation),
-            MediaKind when change.Created => await LeaveMediaAsync(change, cancellation),
+            MediaKind when change.Created => await PutMediaBackAsync(change, Builders<Campaign>.Update.Pull(campaign => campaign.MediaIds, change.DocumentId), cancellation),
+            MediaLeftKind => await PutMediaBackAsync(change, Builders<Campaign>.Update.AddToSet(campaign => campaign.MediaIds, change.DocumentId), cancellation),
             MediaKind => await UndoAsync<Media>(change, cancellation),
             _ => await UndoAsync<Sessions.Scene>(change, cancellation),
         };
@@ -122,10 +136,10 @@ public sealed class AssistantHistory(AtelierDatabase database, MediaCatalog cata
         return outcome;
     }
 
-    private async Task<UndoOutcome> LeaveMediaAsync(AssistantChange change, CancellationToken cancellation)
+    private async Task<UndoOutcome> PutMediaBackAsync(
+        AssistantChange change, UpdateDefinition<Campaign> medias, CancellationToken cancellation)
     {
-        await database.Campaigns.PatchAsync(
-            change.CampaignId, Builders<Campaign>.Update.Pull(campaign => campaign.MediaIds, change.DocumentId), cancellation);
+        await database.Campaigns.PatchAsync(change.CampaignId, medias, cancellation);
         return UndoOutcome.Undone;
     }
 

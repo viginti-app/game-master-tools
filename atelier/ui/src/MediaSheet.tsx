@@ -3,13 +3,9 @@ import { fileAddress, thumbnailAddress, type Media, type MediaKind } from './api
 import type { Entry } from './documentStore';
 import { SaveProblem } from './feedback';
 import { MEDIA_KINDS, soundKinds } from './labels';
+import { sizeOf } from './size';
 import { medias } from './stores';
-import { locale, t } from './i18n';
-
-const sizeOf = (bytes: number) =>
-  bytes < 1e6
-    ? t`${Math.ceil(bytes / 1e3)} ko`
-    : t`${(bytes / 1e6).toLocaleString(locale, { maximumFractionDigits: 1 })} Mo`;
+import { t } from './i18n';
 
 /** Give it a key made of the id and the epoch: the keywords are edited as one text. */
 export function MediaSheet({ entry, onClose, children }: { entry: Entry<Media>; onClose: () => void; children?: ReactNode }) {

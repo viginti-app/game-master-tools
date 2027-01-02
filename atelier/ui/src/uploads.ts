@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react';
-import { HttpError, library, type Media, type MediaKind } from './api';
+import { HttpError } from './api';
 import { t } from './i18n';
 
 export interface UploadProgress {
@@ -10,8 +10,7 @@ export interface UploadProgress {
 
 interface Upload {
   file: File;
-  kind: MediaKind;
-  onStored: (media: Media) => Promise<void> | void;
+  store: (file: File) => Promise<void>;
 }
 
 const IDLE: UploadProgress = { done: 0, total: 0, failures: [] };
@@ -28,10 +27,10 @@ function publish(changes: Partial<UploadProgress>) {
 export const isUploading = () => progress.done < progress.total;
 
 /** Sends the files one after the other, even if the person moves on to another page. */
-export function upload(files: File[], kind: MediaKind, onStored: Upload['onStored']) {
+export function upload(files: File[], store: Upload['store']) {
   const running = isUploading();
   if (!running) publish(IDLE);
-  queue.push(...files.map((file) => ({ file, kind, onStored })));
+  queue.push(...files.map((file) => ({ file, store })));
   publish({ total: progress.total + files.length });
   if (!running) void sendAll();
 }
@@ -39,7 +38,7 @@ export function upload(files: File[], kind: MediaKind, onStored: Upload['onStore
 async function sendAll() {
   for (let next = queue.shift(); next; next = queue.shift()) {
     try {
-      await next.onStored(await library.upload(next.file, next.kind));
+      await next.store(next.file);
     } catch (error) {
       publish({ failures: [...progress.failures, t`${next.file.name} : ${reasonOf(error)}`] });
     }

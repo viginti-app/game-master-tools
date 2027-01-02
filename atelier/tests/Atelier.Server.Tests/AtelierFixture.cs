@@ -6,7 +6,10 @@ using Atelier.Server.Tests;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using MongoDB.Bson;
+using MongoDB.Driver;
 using Testcontainers.MongoDb;
 
 [assembly: AssemblyFixture(typeof(AtelierFixture))]
@@ -25,6 +28,10 @@ public sealed class AtelierFixture : IAsyncLifetime
 
     /// <summary>The port of the assistants, a real one.</summary>
     public string AssistantUrl { get; private set; } = null!;
+
+    /// <summary>To put back what older versions wrote.</summary>
+    public IMongoCollection<BsonDocument> Medias => new MongoClient(_mongo.GetConnectionString())
+        .GetDatabase(_application!.Services.GetRequiredService<IConfiguration>()["Mongo:Database"]).GetCollection<BsonDocument>("medias");
 
     public FakeInternet Internet { get; } = new();
 

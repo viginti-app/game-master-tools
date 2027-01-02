@@ -3,11 +3,12 @@ import { Link } from 'wouter';
 import { Brand } from './Brand';
 import { t } from './i18n';
 
-type Place = 'campaigns' | 'teams' | 'settings';
+type Place = 'campaigns' | 'teams' | 'books' | 'settings';
 
 const places: [Place, string, string][] = [
   ['campaigns', '/', t`Campagnes`],
   ['teams', '/teams', t`Équipes`],
+  ['books', '/books', t`Livres`],
   ['settings', '/settings', t`Configuration`],
 ];
 

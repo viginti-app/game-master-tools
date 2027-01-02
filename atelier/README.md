@@ -11,15 +11,17 @@ il tourne sur un serveur de la maison, la table sur le Raspberry Pi.
   aussi « Comment le jouer » et ses jets utiles.
 - **Liens** : taper `@` dans un texte pour citer une fiche. Chaque fiche montre
   celles qui la citent. Renommer une fiche ne casse aucun lien.
-- **Images des PNJ et des lieux** : choisies dans la bibliothèque commune ou envoyées
+- **Images des PNJ et des lieux** : choisies dans les bibliothèques ou envoyées
   depuis la fiche. À la table, le MJ les voit sur la fiche et peut les montrer aux joueurs,
   en carte posée sur l'écran partagé, qu'il agrandit au besoin.
 - **Enregistrement automatique**. Si la même fiche est modifiée à deux endroits,
   l'atelier demande quelle version garder.
 
-- **Bibliothèque commune** : les images et les sons d'un dossier, avec mots-clés et
-  recherche, partagés par toutes les campagnes.
-- **Images et sons** d'une campagne : choisis dans la bibliothèque ou déposés sur la page.
+- **Images et sons** : la bibliothèque de la campagne. Ce qui est envoyé depuis une de ses pages y va.
+- **Bibliothèque commune** : une par système de jeu, pour ce que plusieurs campagnes reprennent, avec
+  mots-clés et recherche.
+- **Déplacer ou copier** des fichiers d'une bibliothèque à l'autre, un par un ou en les cochant. Les
+  fiches, scènes, ambiances et cartes qui s'en servent ne changent pas.
 - **Ambiances** : une musique, des fonds sonores, des effets, une à trois couleurs et un mouvement de lumière.
 - **Sessions** : le scénario expliqué au conteur, puis les scènes, en fil ou en plan
   de lieux au choix des joueurs. Chaque scène réunit texte, fiches, ambiance et
@@ -35,6 +37,9 @@ il tourne sur un serveur de la maison, la table sur le Raspberry Pi.
 - **Systèmes de jeu** : des packs à importer, qui disent de quoi une fiche est faite et comment
   se lisent les dés. Ars Magica 5e, L'Appel de Cthulhu 7e, Shadowrun 5e et Shadowrun Anarchy 2.0 sont fournis ;
   [PACKS.md](PACKS.md) explique comment en écrire un. Le pack part avec la campagne.
+- **Livres** : les PDF de règles et de companions, rangés par système de jeu et partagés par toutes ses
+  campagnes. L'atelier compte les pages et reconnaît les scans, où l'on ne pourra pas chercher. Chaque livre est
+  visible ou non des joueurs, réglage qui servira à la consultation sur la table, à venir.
 - **Couvertures** : les campagnes sont des livres sur une étagère. La couverture se choisit dans
   « Présentation », parmi les images de la campagne.
 - **Équipes** : la table envoie une copie de chaque équipe après les parties. On y relit les
@@ -44,7 +49,7 @@ il tourne sur un serveur de la maison, la table sur le Raspberry Pi.
 - **Aide d'une IA** : Claude lit une campagne, cherche les incohérences, prépare et étoffe du
   contenu. Il écrit directement ; « Changements de l'IA » montre l'avant et l'après, et revient en arrière.
 
-À venir : envoi vers la table.
+À venir : envoi vers la table, et consultation des livres pendant la partie.
 
 ## Installer avec Komodo
 
@@ -110,12 +115,18 @@ fiches, scènes, ambiances et cartes. Une IA ne peut pas mettre un fichier dans 
 - par un lien d'envoi, valable trente minutes : l'IA y envoie le fichier, ou te donne le lien pour que
   tu choisisses les fichiers, sur ton téléphone ou ton ordinateur.
 
-Un fichier pèse au plus 200 Mo. Ce qui arrive va dans la bibliothèque et dans la campagne. « Annuler » le
-retire de la campagne, mais le fichier reste dans la bibliothèque.
+Un fichier pèse au plus 200 Mo. Ce qui arrive va dans la bibliothèque de la campagne. L'IA peut ensuite le
+déplacer ou le copier dans une autre. « Annuler » le retire de la campagne, sans jamais supprimer le fichier.
 
 Avec Claude Code : `claude mcp add --transport http viginti https://mcp.exemple.fr/mcp`.
 
 ## Ranger la bibliothèque
+
+Toutes les bibliothèques partagent le même dossier : c'est l'atelier qui retient où va chaque fichier, et rien
+n'est déplacé ni dupliqué sur le disque. Un fichier copié dans deux bibliothèques garde donc un seul nom et
+les mêmes mots-clés. Ceux qui ne sont encore nulle part, comme un fichier copié à la main dans le dossier,
+attendent dans « À ranger », sur la page de la bibliothèque commune. Une campagne garde toujours les
+fichiers dont elle se sert, même quand on les déplace ailleurs.
 
 Tous les sous-dossiers sont lus, et leurs noms servent à la recherche. Un son est une
 musique, sauf dans un dossier `ambiances` (ou `fonds`) ou `effets` (ou `bruitages`).
@@ -127,6 +138,9 @@ supprime jamais un fichier existant.
 - Images : JPEG, PNG, WebP, GIF, AVIF. Sons : WAV, MP3, FLAC, OGG, Opus, M4A, AAC.
 - Si le NAS est monté après le démarrage de la pile, redémarrer la pile.
 
+Les PDF envoyés depuis « Livres » vont dans `livres/`, un dossier par jeu. Un PDF copié à la main dans ce
+dossier n'est pas pris : il faut l'envoyer depuis la page. Retirer un livre laisse son fichier en place.
+
 ## Passer une campagne à un autre atelier
 
 « Exporter la campagne », dans la page Présentation, télécharge un fichier `.vcampaign`.
@@ -137,6 +151,8 @@ supprime jamais un fichier existant.
 
 Il n'y a pas de fusion. Les médias déjà présents ne sont pas copiés une seconde fois, et
 gardent leur nom et leurs mots-clés d'ici.
+
+Les livres ne sont pas dans le fichier : ils sont lourds, et chacun a les siens.
 
 Le fichier est un zip : les textes dans `campagne.json`, les images et les sons dans
 `medias/`. À l'import, il attend dans le dossier temporaire du conteneur : prévoir sa

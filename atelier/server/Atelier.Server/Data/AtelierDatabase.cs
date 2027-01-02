@@ -1,5 +1,6 @@
 using Atelier.Server.Ambiances;
 using Atelier.Server.Assistant;
+using Atelier.Server.Books;
 using Atelier.Server.Campaigns;
 using Atelier.Server.Library;
 using Atelier.Server.Lore;
@@ -34,6 +35,8 @@ public sealed class AtelierDatabase
         Maps = new(_database.GetCollection<GameMap>("maps"));
         MapItems = new(_database.GetCollection<MapItem>("mapItems"));
         Systems = _database.GetCollection<StoredPack>("systems");
+        BookDocuments = _database.GetCollection<Book>("books");
+        Books = new(BookDocuments);
         Teams = _database.GetCollection<StoredTeam>("teams");
         TeamFiles = _database.GetCollection<TeamFile>("teamFiles");
         MediaDocuments = _database.GetCollection<Media>("medias");
@@ -61,6 +64,12 @@ public sealed class AtelierDatabase
 
     /// <summary>The packs imported by people.</summary>
     public IMongoCollection<StoredPack> Systems { get; }
+
+    /// <summary>The PDFs of the game systems.</summary>
+    public VersionedCollection<Book> Books { get; }
+
+    /// <summary>The same documents as <see cref="Books"/>, removed ones included.</summary>
+    public IMongoCollection<Book> BookDocuments { get; }
 
     /// <summary>Copies sent by the tables.</summary>
     public IMongoCollection<StoredTeam> Teams { get; }

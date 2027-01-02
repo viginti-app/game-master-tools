@@ -1,10 +1,13 @@
-import { collectionAt, type Ambiance, type Campaign, type GameMap, type MapItem, type LoreEntry, type Media, type Scene, type Session, type Versioned } from './api';
+import { collectionAt, type Ambiance, type Book, type Campaign, type GameMap, type MapItem, type LoreEntry, type Media, type Scene, type Session, type Versioned } from './api';
 import { DocumentStore } from './documentStore';
 
 export const campaigns = new DocumentStore<Campaign>(collectionAt('/api/campaigns'));
 
 /** Only the medias seen so far: the library is too large to be loaded whole. */
 export const medias = new DocumentStore<Media>(collectionAt('/api/media'));
+
+/** Those of every game system: there are only a few. */
+export const books = new DocumentStore<Book>(collectionAt('/api/books'));
 
 /** One store per campaign. It stays in memory, so that a save in progress can finish. */
 function perCampaign<T extends Versioned>(name: string) {
@@ -34,7 +37,7 @@ export const scenesOf = scenes.of;
 export const mapsOf = maps.of;
 export const mapItemsOf = mapItems.of;
 
-const refreshed = () => [campaigns, ...lore.all(), ...ambiances.all(), ...sessions.all(), ...scenes.all(), ...maps.all(), ...mapItems.all()];
+const refreshed = () => [campaigns, books, ...lore.all(), ...ambiances.all(), ...sessions.all(), ...scenes.all(), ...maps.all(), ...mapItems.all()];
 const all = () => [...refreshed(), medias];
 
 export const refreshAll = () => refreshed().forEach((store) => void store.refresh());

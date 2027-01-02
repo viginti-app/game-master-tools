@@ -66,7 +66,7 @@ public sealed class CampaignImporter(
             await using ZipArchive archive = await OpenAsync(id, cancellation);
             CampaignContent content = await ReadAsync(archive, cancellation);
             // The files first: if the NAS is off, no campaign has changed yet.
-            await ImportMediasAsync(archive, content.Medias, cancellation);
+            await ImportMediasAsync(archive, content.Medias, content.Campaign.Game, cancellation);
 
             CampaignContent? current = await CampaignContent.ReadAsync(database, catalog, systems, content.Campaign.Id, cancellation);
             if (current is not null && asCopy)
@@ -102,7 +102,7 @@ public sealed class CampaignImporter(
         await database.Campaigns.PutAsync(Builders<Campaign>.Filter.Empty, [content.Campaign], cancellation);
     }
 
-    private async Task ImportMediasAsync(ZipArchive archive, List<Media> medias, CancellationToken cancellation)
+    private async Task ImportMediasAsync(ZipArchive archive, List<Media> medias, string game, CancellationToken cancellation)
     {
         Dictionary<string, Media> known = (await catalog.GetAsync(medias.Select(media => media.Id), cancellation)).ToDictionary(media => media.Id);
         List<(Media Media, string Name, FoundFile File)> stored = [];
@@ -131,7 +131,7 @@ public sealed class CampaignImporter(
                 File.Delete(temporary);
             }
         }
-        await catalog.DescribeAsync(medias.DistinctBy(media => media.Id), cancellation);
+        await catalog.DescribeAsync(medias.DistinctBy(media => media.Id), game, cancellation);
         foreach ((Media media, _, FoundFile file) in stored)
             await catalog.RegisterAsync(LibraryReader.ToMediaFile(file, media.Id), media.Kind, cancellation);
     }

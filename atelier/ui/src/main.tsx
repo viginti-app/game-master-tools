@@ -3,6 +3,7 @@ import './style.css';
 import { StrictMode, useEffect } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Redirect, Route, Switch } from 'wouter';
+import { BooksPage } from './BooksPage';
 import { CampaignPage } from './CampaignPage';
 import { HomePage } from './HomePage';
 import { flushAll, hasUnsavedWork, refreshAll } from './stores';
@@ -33,6 +34,9 @@ function App() {
       </Route>
       <Route path="/teams">
         <TeamsPage />
+      </Route>
+      <Route path="/books">
+        <BooksPage />
       </Route>
       <Route path="/settings">
         <SettingsPage />

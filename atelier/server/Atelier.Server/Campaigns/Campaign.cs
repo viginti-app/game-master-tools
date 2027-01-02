@@ -19,7 +19,7 @@ public sealed class Campaign : VersionedDocument
     /// <summary>The image of its cover, among its medias. Without one, the cover is plain.</summary>
     public string? CoverId { get; init; }
 
-    /// <summary>What the campaign takes from the library. Has its own addresses, see <see cref="CampaignMediaEndpoints"/>.</summary>
+    /// <summary>Its library: its own images and sounds, and those taken from the common one. Has its own addresses, see <see cref="CampaignMediaEndpoints"/>.</summary>
     [JsonIgnore]
     public List<string> MediaIds { get; init; } = [];
 }

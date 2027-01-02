@@ -1,4 +1,5 @@
 using System.Text;
+using Atelier.Server.Books;
 using Atelier.Server.Campaigns;
 using Atelier.Server.Data;
 using MongoDB.Driver;
@@ -56,6 +57,8 @@ public static class SystemEndpoints
             List<Campaign> users = await database.Campaigns.ListAsync(Builders<Campaign>.Filter.Eq(campaign => campaign.Game, id), cancellation);
             if (users.Count > 0 && !installed.Replaces)
                 return Results.BadRequest(Texts.Say($"La campagne « {users[0].Name} » utilise ce pack."));
+            if (!installed.Replaces && await database.Books.CountAsync(Builders<Book>.Filter.Eq(book => book.Game, id), cancellation) > 0)
+                return Results.BadRequest(Texts.Say($"Des livres sont rangés sous ce jeu. Retire-les d’abord."));
             await catalog.RemoveAsync(id, cancellation);
             return Results.NoContent();
         });

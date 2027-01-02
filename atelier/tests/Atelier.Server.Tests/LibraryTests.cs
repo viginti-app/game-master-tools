@@ -181,6 +181,76 @@ public sealed class LibraryTests(AtelierFixture atelier) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Each_campaign_has_its_library_and_each_game_a_common_one()
+    {
+        async Task<string> CreateAsync(string game) => (string)(await ReadAsync(
+            await _client.PostAsJsonAsync("/api/campaigns", new { name = "C", game }, Cancellation)))["id"]!;
+        async Task<string[]> NamesAsync(string campaign, string shelf = "") =>
+            [.. ((JsonArray)(await _client.GetFromJsonAsync<JsonNode>($"/api/media?search=rangement&campaign={campaign}&shelf={shelf}", Cancellation))!["items"]!)
+                .Select(media => (string)media!["name"]!)];
+        string first = await CreateAsync("jeu-a");
+        string second = await CreateAsync("jeu-a");
+        string other = await CreateAsync("jeu-b");
+
+        JsonNode portrait = await ReadAsync(await UploadAsync("rangement portrait.png", "", "portrait"u8.ToArray()));
+        Assert.Equal(["Rangement portrait"], await NamesAsync(other, "unsorted"));
+        await _client.PutAsync($"/api/campaigns/{first}/media/{portrait["id"]}", null, Cancellation);
+        Assert.Equal(["Rangement portrait"], await NamesAsync(first, "campaign"));
+        Assert.Empty(await NamesAsync(first, "common"));
+        Assert.Empty(await NamesAsync(second));
+
+        JsonNode place = await ReadAsync(await _client.PutAsync(
+            "/api/media/files/rangement%20lieu.png?game=jeu-a", new ByteArrayContent("lieu"u8.ToArray()), Cancellation));
+        Assert.Equal("""["jeu-a"]""", place["games"]!.ToJsonString());
+        Assert.Equal(["Rangement lieu"], await NamesAsync(second, "common"));
+        Assert.Empty(await NamesAsync(other));
+
+        async Task<JsonNode> TransferAsync(JsonNode media, object to, object? from = null) => await ReadAsync(await _client.PostAsJsonAsync(
+            "/api/media/transfers", new { ids = new[] { (string)media["id"]! }, to, from }, Cancellation));
+        await TransferAsync(place, new { game = "jeu-b" });
+        Assert.Equal(["Rangement lieu"], await NamesAsync(other));
+        Assert.Equal(["Rangement lieu"], await NamesAsync(second));
+        await TransferAsync(place, new { campaignId = second }, new { game = "jeu-a" });
+        await TransferAsync(place, new { campaignId = second }, new { game = "jeu-b" });
+        Assert.Equal(["Rangement lieu"], await NamesAsync(second, "campaign"));
+        Assert.Empty(await NamesAsync(other));
+        Assert.Equal(["Rangement portrait"], await NamesAsync(first));
+
+        // A cover cannot leave its campaign.
+        await _client.PutAsJsonAsync($"/api/campaigns/{first}", new { version = 1, name = "C", game = "jeu-a", text = "", coverId = (string)portrait["id"]! }, Cancellation);
+        JsonNode moved = await TransferAsync(portrait, new { campaignId = second }, new { campaignId = first });
+        Assert.Single(moved["kept"]!.AsArray());
+        Assert.Equal(["Rangement portrait"], await NamesAsync(first));
+        moved = await TransferAsync(portrait, new { game = "jeu-a" }, new { campaignId = second });
+        Assert.Empty(moved["kept"]!.AsArray());
+        Assert.Equal(["Rangement lieu"], await NamesAsync(second, "campaign"));
+        await TransferAsync(portrait, new { campaignId = first }, new { game = "jeu-a" });
+
+        foreach (object wrong in new object[] { new { }, new { campaignId = first, game = "jeu-a" }, new { game = "../x" } })
+            Assert.Equal(HttpStatusCode.BadRequest, (await _client.PostAsJsonAsync("/api/media/transfers", new { ids = Array.Empty<string>(), to = wrong }, Cancellation)).StatusCode);
+
+        Write("effets/rangement pluie.wav", "pluie");
+        await ReadFolderAsync();
+        Assert.Equal(HttpStatusCode.NoContent, (await _client.PutAsync("/api/media/unsorted/jeu-b?search=rangement", null, Cancellation)).StatusCode);
+        Assert.Equal(["Rangement pluie"], await NamesAsync(other, "common"));
+        Assert.Equal(["Rangement portrait"], await NamesAsync(first));
+        Assert.Equal(HttpStatusCode.NotFound, (await _client.GetAsync("/api/media?campaign=inconnue", Cancellation)).StatusCode);
+    }
+
+    [Fact]
+    public async Task Files_described_before_the_common_libraries_wait_to_be_sorted()
+    {
+        JsonNode media = await ReadAsync(await UploadAsync("ancien grelot.mp3", "effet", "ancien grelot"u8.ToArray()));
+        await atelier.Medias.UpdateOneAsync(
+            new BsonDocument("_id", (string)media["id"]!), new BsonDocument("$unset", new BsonDocument("games", "")), cancellationToken: Cancellation);
+        JsonNode campaign = await ReadAsync(await _client.PostAsJsonAsync("/api/campaigns", new { name = "C", game = "jeu-c" }, Cancellation));
+        JsonNode found = (await _client.GetFromJsonAsync<JsonNode>($"/api/media?search=ancien&campaign={campaign["id"]}&shelf=unsorted", Cancellation))!;
+        Assert.Equal("[]", Assert.Single(found["items"]!.AsArray())!["games"]!.ToJsonString());
+        await _client.PutAsync("/api/media/unsorted/jeu-c?search=ancien", null, Cancellation);
+        Assert.Equal("""["jeu-c"]""", (await FindOneAsync("ancien"))["games"]!.ToJsonString());
+    }
+
+    [Fact]
     public async Task An_ambiance_keeps_its_settings()
     {
         JsonNode campaign = await ReadAsync(await _client.PostAsJsonAsync("/api/campaigns", new { name = "C", game = "autre" }, Cancellation));

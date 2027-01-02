@@ -9,6 +9,7 @@ using Atelier.Server.Library;
 using Atelier.Server.Lore;
 using Atelier.Server.Maps;
 using Atelier.Server.Sessions;
+using Atelier.Server.Systems;
 using ModelContextProtocol;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
@@ -28,27 +29,32 @@ public sealed record MediaEdit(
 [McpServerToolType]
 public sealed class MediaTools(
     AtelierDatabase database, AssistantWriter writer, AssistantHistory history, MediaCatalog catalog, Thumbnails thumbnails,
-    MediaDownloader downloader, UploadLinks links, IHttpContextAccessor http)
+    MediaTransfers transfers, SystemCatalog systems, MediaDownloader downloader, UploadLinks links, IHttpContextAccessor http)
 {
     private const int MaxViewed = 8;
     private const int MaxEdits = 100;
     private const string KindHelp = "image, or for sounds: musique (music), fond (looping background), effet (one-shot effect).";
+    private const string WorkedOn = "The campaign being worked on: its page lists what changes, to be undone.";
+    private const string LibraryHelp = "campaign for the library of campaignId, campaign:ID for the one of another campaign, common for the common library of the game of campaignId, common:GAME for the one of another game.";
     private const string SoundHelp = "When it is a sound: musique (music), fond (looping background) or effet (one-shot effect). An image is recognised.";
 
     [McpServerTool(Name = "search_media", ReadOnly = true, OpenWorld = false)]
-    [Description("Finds images and sounds in the library shared by the campaigns, by words of their name, keywords and folder. Gives their ids.")]
+    [Description("Finds images and sounds by words of their name, keywords and folder. Gives their ids. common=\"…\" names the games whose common library holds one.")]
     public async Task<string> SearchAsync(
         [Description("All of them must match. Leave out for everything.")] string? words = null,
         [Description(KindHelp)] MediaKind? kind = null,
-        [Description("Only those that this campaign uses. Leave out for the whole library.")] string? campaignId = null,
+        [Description("Looks where this campaign can take from: its own library, the common one of its game, and the unsorted files. Leave out for everything, other campaigns included.")] string? campaignId = null,
+        [Description("Only there: campaign (what this campaign holds), common (shared by the campaigns of its game) or unsorted (not put anywhere yet). Takes a campaignId.")] MediaShelf? shelf = null,
         [Description("Only those that have no keyword yet.")] bool withoutTags = false,
         [Description("From 1.")] int page = 1,
         CancellationToken cancellation = default)
     {
         Campaign? campaign = campaignId is null ? null : await writer.CampaignAsync(campaignId, cancellation);
+        if (shelf is not null && campaign is null)
+            throw new McpException("shelf takes a campaignId.");
         page = Math.Clamp(page, 1, 100_000);
         MediaPage found = await catalog.SearchAsync(
-            words, kind, (page - 1) * MediaCatalog.PageSize, cancellation, campaign?.MediaIds, withoutTags);
+            words, kind, (page - 1) * MediaCatalog.PageSize, cancellation, campaign, shelf, withoutTags);
         if (found.Items.Count == 0)
             return found.Total == 0 ? "Nothing found." : $"There is no page {page}: {found.Total} found.";
         long pages = (found.Total + MediaCatalog.PageSize - 1) / MediaCatalog.PageSize;
@@ -73,7 +79,7 @@ public sealed class MediaTools(
     }
 
     [McpServerTool(Name = "add_media_from_link", Destructive = false, OpenWorld = true)]
-    [Description("Downloads an image or a sound from a public https link to the file itself, not to a page around it, and adds it to the library and to a campaign.")]
+    [Description("Downloads an image or a sound from a public https link to the file itself, not to a page around it, and adds it to the library of a campaign.")]
     public async Task<string> AddFromLinkAsync(
         string campaignId, string link, [Description("What to call it. Leave out to use the name of the file.")] string? name = null,
         [Description(SoundHelp)] MediaKind sound = MediaKind.Music, CancellationToken cancellation = default)
@@ -85,11 +91,11 @@ public sealed class MediaTools(
         if (media is null)
             throw new McpException(refusal ?? "Not added.");
         await writer.TakeAsync(campaignId, [media], cancellation);
-        return $"In the library and in the campaign:\n{MediaText.Of(media)}";
+        return $"In the library of the campaign:\n{MediaText.Of(media)}";
     }
 
     [McpServerTool(Name = "open_upload_link", Destructive = false, OpenWorld = false)]
-    [Description("Opens an address that takes images and sounds for 30 minutes, for files that have no public link. What arrives goes to the library and to the campaign.")]
+    [Description("Opens an address that takes images and sounds for 30 minutes, for files that have no public link. What arrives goes to the library of the campaign.")]
     public async Task<string> OpenUploadAsync(
         string campaignId, [Description(SoundHelp)] MediaKind sound = MediaKind.Music, CancellationToken cancellation = default)
     {
@@ -117,7 +123,7 @@ public sealed class MediaTools(
     }
 
     [McpServerTool(Name = "add_media_to_campaign", Destructive = false, OpenWorld = false)]
-    [Description("Takes images and sounds of the library into a campaign, to have them at hand there. Using one in a document does it too.")]
+    [Description("Takes images and sounds into the library of a campaign, to have them at hand there. Those of the common library stay there too. Using one in a document does it too.")]
     public async Task<string> TakeAsync(string campaignId, string[] mediaIds, CancellationToken cancellation)
     {
         await writer.CampaignAsync(campaignId, cancellation);
@@ -130,8 +136,79 @@ public sealed class MediaTools(
         return $"In the campaign: {string.Join(", ", medias.Select(media => media.Name))}.";
     }
 
+    [McpServerTool(Name = "move_media", Destructive = false, OpenWorld = false)]
+    [Description("Moves images and sounds from a library to another. Nothing that uses them breaks: one that the campaign it leaves still uses stays there too.")]
+    public Task<string> MoveAsync(
+        [Description(WorkedOn)] string campaignId, string[] mediaIds,
+        [Description(LibraryHelp)] string from, [Description(LibraryHelp)] string to, CancellationToken cancellation) =>
+        TransferAsync(campaignId, mediaIds, from, to, cancellation);
+
+    [McpServerTool(Name = "copy_media", Destructive = false, OpenWorld = false)]
+    [Description("Puts images and sounds in another library, without taking them out of where they are. It stays one file: a new name or new keywords show in both.")]
+    public Task<string> CopyAsync(
+        [Description(WorkedOn)] string campaignId, string[] mediaIds, [Description(LibraryHelp)] string to, CancellationToken cancellation) =>
+        TransferAsync(campaignId, mediaIds, null, to, cancellation);
+
+    private async Task<string> TransferAsync(string campaignId, string[] mediaIds, string? from, string to, CancellationToken cancellation)
+    {
+        Campaign campaign = await writer.CampaignAsync(campaignId, cancellation);
+        if (mediaIds.Length is 0 or > MaxEdits)
+            throw new McpException($"From 1 to {MaxEdits} at once.");
+        MediaLibrary target = await LibraryAsync(to, campaign, cancellation);
+        MediaLibrary? source = from is null ? null : await LibraryAsync(from, campaign, cancellation);
+        if (source == target)
+            throw new McpException("These are the same library.");
+        HashSet<string> used = source?.CampaignId is { } left ? await transfers.UsedAsync(left, cancellation) : [];
+
+        StringBuilder report = new();
+        foreach (string id in mediaIds)
+        {
+            try
+            {
+                Media media = await writer.MediaAsync(id, cancellation);
+                // Added first, so that it is never nowhere.
+                if (target.CampaignId is { } taker)
+                    await writer.TakeAsync(taker, [media], cancellation);
+                string[] games = [.. media.Games.Where(game => game != source?.Game).Append(target.Game).OfType<string>().Distinct()];
+                if (!games.SequenceEqual(media.Games))
+                {
+                    await writer.SaveAsync(
+                        AssistantHistory.MediaKind, campaignId, media, media.Version, media.Name, Given(("games", games)), cancellation);
+                }
+                bool stays = used.Contains(media.Id);
+                if (source?.CampaignId is { } giver && !stays
+                    && (await writer.CampaignAsync(giver, cancellation)).MediaIds.Contains(media.Id))
+                    await history.LeaveMediaAsync(giver, media, writer.By, cancellation);
+                report.AppendLine($"\"{media.Name}\" is in {to}.{(stays ? $" It is also still in {from}, which uses it." : "")}");
+            }
+            catch (McpException error) when (mediaIds.Length > 1)
+            {
+                // The others are still worth moving.
+                report.AppendLine($"{id}: {error.Message}");
+            }
+        }
+        return report.ToString().TrimEnd();
+    }
+
+    private async Task<MediaLibrary> LibraryAsync(string library, Campaign campaign, CancellationToken cancellation)
+    {
+        string[] parts = library.Split(':', 2, StringSplitOptions.TrimEntries);
+        string? name = parts.Length == 2 && parts[1].Length > 0 ? parts[1] : null;
+        switch (parts[0])
+        {
+            case "campaign":
+                return new(CampaignId: name is null ? campaign.Id : (await writer.CampaignAsync(name, cancellation)).Id);
+            case "common":
+                if (name is not null && name != campaign.Game && await systems.FindAsync(name, cancellation) is null)
+                    throw new McpException($"No game system has the id {name}.");
+                return new(Game: name ?? campaign.Game);
+            default:
+                throw new McpException($"A library is written campaign, campaign:ID, common or common:GAME, not {library}.");
+        }
+    }
+
     [McpServerTool(Name = "update_media", Destructive = false, OpenWorld = false)]
-    [Description("Changes the name, the kind or the keywords of images and sounds of the library, for all the campaigns. What is left out stays.")]
+    [Description("Changes the name, the kind or the keywords of images and sounds, for all the campaigns that use them. What is left out stays.")]
     public async Task<string> UpdateAsync(
         [Description("The campaign being worked on: the changes are listed there, to be undone.")] string campaignId,
         MediaEdit[] edits, CancellationToken cancellation)
@@ -250,7 +327,8 @@ public static class MediaText
     public static string Of(Media media)
     {
         string tags = media.Tags.Count == 0 ? "" : $" tags=\"{SecurityElement.Escape(string.Join(", ", media.Tags))}\"";
+        string common = media.Games.Count == 0 ? "" : $" common=\"{SecurityElement.Escape(string.Join(' ', media.Games))}\"";
         string file = media.Path is { } path ? $" file=\"{SecurityElement.Escape(path)}\"" : " fileMissing=\"true\"";
-        return $"<media id=\"{ShortId(media.Id)}\" version=\"{media.Version}\" kind=\"{Of(media.Kind)}\" name=\"{SecurityElement.Escape(media.Name)}\"{tags}{file}/>";
+        return $"<media id=\"{ShortId(media.Id)}\" version=\"{media.Version}\" kind=\"{Of(media.Kind)}\" name=\"{SecurityElement.Escape(media.Name)}\"{tags}{common}{file}/>";
     }
 }

@@ -33,6 +33,7 @@ public sealed class AssistantSite(IServiceProvider workshop, IConfiguration conf
         builder.Services.AddSingleton(workshop.GetRequiredService<AssistantDoor>());
         builder.Services.AddSingleton(workshop.GetRequiredService<AssistantHistory>());
         builder.Services.AddSingleton(workshop.GetRequiredService<MediaCatalog>());
+        builder.Services.AddSingleton(workshop.GetRequiredService<MediaTransfers>());
         builder.Services.AddSingleton(workshop.GetRequiredService<MediaIntake>());
         builder.Services.AddSingleton(workshop.GetRequiredService<MediaDownloader>());
         builder.Services.AddSingleton(workshop.GetRequiredService<Thumbnails>());

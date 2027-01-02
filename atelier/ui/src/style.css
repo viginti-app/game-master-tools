@@ -1219,11 +1219,16 @@ button:disabled {
   overflow-wrap: anywhere;
 }
 
-.medias td:nth-child(2) {
+.medias th,
+.medias td:nth-child(3) {
+  overflow-wrap: normal;
+}
+
+.medias td:nth-child(3) {
   white-space: nowrap;
 }
 
-.medias td:first-child {
+.medias td:nth-child(2) {
   padding: 0;
   width: 45%;
 }
@@ -1872,4 +1877,97 @@ select.add {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 18px;
+}
+
+/* The PDFs of a game system. The whole section takes the files dropped on it. */
+.game-books {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 0 4px;
+  border-top: 2px solid var(--brand-night);
+}
+
+.game-books.over {
+  outline: 2px dashed var(--accent);
+  outline-offset: 6px;
+  background: var(--soft);
+}
+
+.game-books h2 {
+  font: 700 1.375rem / 1.2 var(--font-display);
+}
+
+.game-books table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+
+.game-books th {
+  text-align: left;
+}
+
+.game-books :is(th, td) {
+  padding: 8px 14px 8px 0;
+}
+
+.game-books tbody tr {
+  border-top: 1px solid var(--line);
+}
+
+.game-books th:nth-child(2) {
+  width: 170px;
+}
+
+.game-books th:nth-child(3) {
+  width: 200px;
+}
+
+.game-books th:nth-child(4) {
+  width: 105px;
+}
+
+.game-books td:first-child input {
+  width: 100%;
+}
+
+.game-books :is(th, td):last-child {
+  width: 190px;
+  padding-right: 0;
+}
+
+.game-books td:last-child .row {
+  flex-wrap: nowrap;
+  justify-content: flex-end;
+}
+
+.media-place,
+.media-transfer {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.checked-medias {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  padding: 8px 12px;
+  border-radius: 6px;
+  background: var(--soft);
+}
+
+.checked-medias .media-transfer,
+.checked-medias .media-transfer label {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.medias .check {
+  width: 1%;
+  padding-right: 0;
 }
